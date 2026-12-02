@@ -1,8 +1,10 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { AnalysisSection } from "@/components/funnel/analysis";
 import { AddressInput } from "@/components/funnel/address-input";
+import { Logo } from "@/components/brand";
 import { ArrowBox } from "@/components/eyebrow";
 import { Hero } from "@/components/hero";
 import { captureAttribution, readAttributionForLead } from "@/lib/attribution";
@@ -18,11 +20,26 @@ import { openingSetup } from "@/lib/optimize";
 import type { ConfirmedProperty } from "@/lib/report";
 import { EMPTY_FACTS, FACT_FIELDS, formatUsPhone, postJson, UsFlag, type FactKey, type Facts, type SavedReport } from "./shared";
 
-type Step = "address" | "confirm" | "contact" | "analysis";
+type Step = "address" | "confirm" | "contact" | "opening" | "analysis";
 // While the lookup runs, the button says what's happening, so the wait reads as work being done.
 const LOOKUP_STEPS = ["Finding your home…", "Reading property records…", "Checking ADU rules for your lot…"];
 
-export function Funnel({ preview }: { preview?: React.ReactNode }) {
+/**
+ * The home page around the address form: `header`, the hero with the funnel, then `landing` and `footer`.
+ * Once the report opens, none of that shows: only the report, with nothing to click away to.
+ */
+export function Funnel({
+  preview,
+  header,
+  landing,
+  footer,
+}: {
+  preview?: React.ReactNode;
+  header?: React.ReactNode;
+  landing?: React.ReactNode;
+  footer?: React.ReactNode;
+}) {
+  const router = useRouter();
   const [step, setStep] = useState<Step>("address");
   const [address, setAddress] = useState("");
   const [addressError, setAddressError] = useState<string | null>(null);
@@ -118,11 +135,13 @@ export function Funnel({ preview }: { preview?: React.ReactNode }) {
     }
     setReport(saved);
     setSaveNote(note);
-    setStep("analysis");
+    // A saved report opens on its own page, so a reload or a bookmark keeps it; an unsaved one opens here.
+    if (saved) router.push(`/r/${saved.id}`);
+    setStep(saved ? "opening" : "analysis");
   }
 
   useEffect(() => {
-    if (step === "analysis") document.getElementById("analysis")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (step === "analysis" || step === "opening") window.scrollTo({ top: 0 });
   }, [step]);
 
   useEffect(captureAttribution, []);
@@ -151,77 +170,102 @@ export function Funnel({ preview }: { preview?: React.ReactNode }) {
     return () => observer.disconnect();
   }, []);
 
+  if ((step === "analysis" || step === "opening") && property) {
+    return (
+      <>
+        <header className="border-b border-line bg-paper">
+          <div className="mx-auto flex h-16 max-w-6xl items-center px-4">
+            <Logo />
+          </div>
+        </header>
+        <main>
+          {step === "analysis" ? (
+            <AnalysisSection property={property} report={report} saveNote={saveNote} onReportPage />
+          ) : (
+            <p className="mx-auto max-w-6xl px-4 py-12 text-sm text-ink-soft" role="status">
+              Opening your report…
+            </p>
+          )}
+        </main>
+      </>
+    );
+  }
+
   return (
     <>
-      <Hero preview={step === "address" ? preview : null}>
-        <form
-          ref={formRef}
-          className="flex flex-col gap-2 rounded-xl border border-line bg-white p-2 shadow-[0_24px_60px_rgba(31,30,27,0.14)] sm:flex-row"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void startLookup(address);
-          }}
-        >
-          <AddressInput
-            value={address}
-            onChange={setAddress}
-            onPick={(picked) => void startLookup(picked)}
-            invalid={Boolean(addressError)}
-            inputRef={addressRef}
-            tone="light"
-          />
-          <button
-            type="submit"
-            disabled={looking}
-            className="inline-flex min-h-13 shrink-0 items-center justify-center gap-3 rounded-lg bg-ink py-2 pl-2 pr-5 text-base font-medium text-white transition hover:bg-ink/85 disabled:cursor-wait disabled:opacity-80"
+      {header}
+      <main>
+        <Hero preview={step === "address" ? preview : null}>
+          <form
+            ref={formRef}
+            className="flex flex-col gap-2 rounded-xl border border-line bg-white p-2 shadow-[0_24px_60px_rgba(31,30,27,0.14)] sm:flex-row"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void startLookup(address);
+            }}
           >
-            <ArrowBox />
-            {looking ? LOOKUP_STEPS[lookupStep] : "Get my free report"}
-          </button>
-        </form>
-        {addressError ? (
-          <p role="status" className="mt-3 inline-block rounded-md bg-paper/90 px-2.5 py-1 text-sm text-clay backdrop-blur">
-            {addressError}
-          </p>
-        ) : (
-          <ul className="mt-3 inline-flex flex-wrap justify-center gap-x-3 gap-y-1 rounded-md bg-paper/85 px-3 py-1.5 text-[13px] text-ink-soft backdrop-blur sm:gap-x-4 sm:text-sm">
-            {["100% free", "No sales call", "1 minute"].map((item) => (
-              <li key={item} className="flex items-center gap-1.5">
-                <svg viewBox="0 0 16 16" className="h-3.5 w-3.5 text-pine" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M3.5 8.5l3 3 6-7" />
-                </svg>
-                {item}
-              </li>
-            ))}
-          </ul>
-        )}
-      </Hero>
+            <AddressInput
+              value={address}
+              onChange={setAddress}
+              onPick={(picked) => void startLookup(picked)}
+              invalid={Boolean(addressError)}
+              inputRef={addressRef}
+              tone="light"
+            />
+            <button
+              type="submit"
+              disabled={looking}
+              className="inline-flex min-h-13 shrink-0 items-center justify-center gap-3 rounded-lg bg-ink py-2 pl-2 pr-5 text-base font-medium text-white transition hover:bg-ink/85 disabled:cursor-wait disabled:opacity-80"
+            >
+              <ArrowBox />
+              {looking ? LOOKUP_STEPS[lookupStep] : "Get my free report"}
+            </button>
+          </form>
+          {addressError ? (
+            <p role="status" className="mt-3 inline-block rounded-md bg-paper/90 px-2.5 py-1 text-sm text-clay backdrop-blur">
+              {addressError}
+            </p>
+          ) : (
+            <ul className="mt-3 inline-flex flex-wrap justify-center gap-x-3 gap-y-1 rounded-md bg-paper/85 px-3 py-1.5 text-[13px] text-ink-soft backdrop-blur sm:gap-x-4 sm:text-sm">
+              {["100% free", "No sales call", "1 minute"].map((item) => (
+                <li key={item} className="flex items-center gap-1.5">
+                  <svg viewBox="0 0 16 16" className="h-3.5 w-3.5 text-pine" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M3.5 8.5l3 3 6-7" />
+                  </svg>
+                  {item}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Hero>
 
-      <StepDialog open={step === "confirm"} onClose={() => setStep("address")} label="Confirm your property">
-        <ConfirmStep
-          address={address}
-          fromRecords={Boolean(lookup)}
-          note={lookupNote}
-          facts={facts}
-          interest={interest}
-          onInterest={setInterest}
-          onFact={(key, value) => {
-            setFacts((current) => ({ ...current, [key]: value }));
-            setEdited((current) => new Set(current).add(key));
-          }}
-          onChangeAddress={() => {
-            setStep("address");
-            setTimeout(() => addressRef.current?.focus(), 50);
-          }}
-          onConfirm={confirmProperty}
-        />
-      </StepDialog>
+        <StepDialog open={step === "confirm"} onClose={() => setStep("address")} label="Confirm your property">
+          <ConfirmStep
+            address={address}
+            fromRecords={Boolean(lookup)}
+            note={lookupNote}
+            facts={facts}
+            interest={interest}
+            onInterest={setInterest}
+            onFact={(key, value) => {
+              setFacts((current) => ({ ...current, [key]: value }));
+              setEdited((current) => new Set(current).add(key));
+            }}
+            onChangeAddress={() => {
+              setStep("address");
+              setTimeout(() => addressRef.current?.focus(), 50);
+            }}
+            onConfirm={confirmProperty}
+          />
+        </StepDialog>
 
-      <StepDialog open={step === "contact"} onClose={() => setStep("confirm")} label="Where should we send your report?">
-        {property ? <ContactStep property={property} onBack={() => setStep("confirm")} onDone={openAnalysis} /> : null}
-      </StepDialog>
+        <StepDialog open={step === "contact"} onClose={() => setStep("confirm")} label="Where should we send your report?">
+          {property ? <ContactStep property={property} onBack={() => setStep("confirm")} onDone={openAnalysis} /> : null}
+        </StepDialog>
 
-      {step === "analysis" && property ? <AnalysisSection property={property} report={report} saveNote={saveNote} /> : null}
+        {landing}
+      </main>
+      {footer}
 
       {step === "address" && !formVisible ? (
         <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-paper/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur md:hidden">

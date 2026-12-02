@@ -6,18 +6,22 @@ import { SiteHeader } from "@/components/site-header";
 export default function HomePage() {
   return (
     <div id="top" className="max-md:pb-20">
-      <SiteHeader />
-      <main>
-        <Funnel preview={<HeroPreview />} />
-        <SampleReport />
-        <NoSalesCall />
-        <HowItWorks />
-        <DataSources />
-        <Designs />
-        <Faq />
-        <FinalCta />
-      </main>
-      <SiteFooter />
+      <Funnel
+        preview={<HeroPreview />}
+        header={<SiteHeader />}
+        landing={
+          <>
+            <SampleReport />
+            <NoSalesCall />
+            <HowItWorks />
+            <DataSources />
+            <Designs />
+            <Faq />
+            <FinalCta />
+          </>
+        }
+        footer={<SiteFooter />}
+      />
     </div>
   );
 }

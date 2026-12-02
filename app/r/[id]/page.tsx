@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { Logo } from "@/components/brand";
@@ -27,14 +26,10 @@ async function Report({ params }: { params: Promise<{ id: string }> }) {
 export default function ReportPage({ params }: PageProps<"/r/[id]">) {
   return (
     <div className="min-h-svh">
+      {/* The report stands alone: nothing here leads away from it. */}
       <header className="no-print border-b border-line bg-paper">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4">
-          <Link href="/">
-            <Logo />
-          </Link>
-          <Link href="/#start" className="text-sm font-medium text-ink-soft hover:text-ink">
-            Run another address
-          </Link>
+        <div className="mx-auto flex h-16 max-w-6xl items-center px-4">
+          <Logo />
         </div>
       </header>
       <Suspense fallback={<p className="mx-auto max-w-6xl px-4 py-12 text-sm text-ink-soft">Loading report…</p>}>
