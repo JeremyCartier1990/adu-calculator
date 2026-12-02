@@ -119,8 +119,11 @@ export async function sendAppointmentWebhook(report: ReportRecord, appointment: 
 }
 
 async function postWebhook(id: string, payload: { event: string }): Promise<void> {
-  const url = process.env.LEAD_WEBHOOK_URL;
-  if (!url) return;
+  const url = process.env.LEAD_WEBHOOK_URL?.trim();
+  if (!url) {
+    console.info(JSON.stringify({ event: "webhook_skipped", type: payload.event, id, reason: "LEAD_WEBHOOK_URL unset" }));
+    return;
+  }
   const body = JSON.stringify(payload);
   for (let attempt = 1; attempt <= 2; attempt++) {
     try {

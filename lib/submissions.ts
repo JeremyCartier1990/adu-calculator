@@ -9,6 +9,7 @@ export type SubmissionOutcome =
   | "created"
   | "returning"
   | "phone_used"
+  | "rate_limited"
   | "invalid"
   | "verification_required"
   | "store_missing"
