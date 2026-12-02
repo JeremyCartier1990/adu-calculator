@@ -4,15 +4,17 @@ import { parseAttribution } from "@/lib/attribution";
 import { emailDomainAcceptsMail } from "@/lib/email-check";
 import { validateLead } from "@/lib/lead";
 import { sendLeadWebhook } from "@/lib/lead-webhook";
+import { maskPhone } from "@/lib/phone";
 import { clientIp, RATE_LIMITS, takeToken } from "@/lib/rate-limit";
 import { parseConfirmedProperty } from "@/lib/report";
+import { decideReportWindow, rateLimitLog, reportLimitMessage } from "@/lib/report-limit";
 import { enableSharedPropertyReachCache } from "@/lib/propertyreach-cache";
 import { attachFinancials, createReport, findReportByPhone, reissueEditKey, StoreNotConfiguredError } from "@/lib/report-store";
 import { recordSubmission, type Submission } from "@/lib/submissions";
 import { verificationConfigured, verifiedPhoneFromRequest } from "@/lib/verify-cookie";
 
-function json(body: unknown, status = 200): Response {
-  return Response.json(body, { status });
+function json(body: unknown, status = 200, headers?: HeadersInit): Response {
+  return Response.json(body, { status, headers });
 }
 
 const text = (value: unknown) => (typeof value === "string" ? value.trim().slice(0, 200) : null);
@@ -80,20 +82,37 @@ export async function POST(request: Request): Promise<Response> {
 
   const contact = { name: lead.lead.name, email: lead.lead.email, phone: lead.lead.phone };
   try {
-    // One address per phone number. The same address reopens the report; another address is refused.
+    // One report per phone per rolling 24 hours, unless the number is on ADU_UNLIMITED_PHONES.
+    // Inside the window, a verified resubmit of the same address reopens that report.
     const existing = await findReportByPhone(lead.lead.phone);
-    if (existing) {
-      if (phoneVerified && addressIdentity(existing.property.address) === addressIdentity(property.address)) {
-        const editKey = await reissueEditKey(existing.id);
-        log({ ...contact, outcome: "returning", reportId: existing.id });
-        return json({ ok: true, id: existing.id, editKey });
-      }
-      log({ ...contact, outcome: "phone_used", reportId: existing.id });
-      // Only a verified phone learns which address it was used for.
-      const message = phoneVerified
-        ? `This phone number already has a report for ${existing.property.address}. Each number can run one address.`
-        : "This phone number already has a report for another address. Each number can run one address.";
-      return json({ ok: false, code: "phone_used", message, errors: { phone: message } }, 409);
+    const sameAddress = Boolean(
+      existing && addressIdentity(existing.property.address) === addressIdentity(property.address),
+    );
+    const decision = decideReportWindow({
+      phone: lead.lead.phone,
+      existingCreatedAt: existing?.createdAt ?? null,
+      reopenExisting: Boolean(existing && phoneVerified && sameAddress),
+    });
+    console.info(JSON.stringify(rateLimitLog(lead.lead.phone, decision, existing?.id ?? null)));
+
+    if (decision.action === "return_existing" && existing) {
+      const editKey = await reissueEditKey(existing.id);
+      log({ ...contact, outcome: "returning", reportId: existing.id });
+      return json({ ok: true, id: existing.id, editKey });
+    }
+    if (decision.action === "blocked") {
+      const message = reportLimitMessage(decision.retryAt);
+      log({
+        ...contact,
+        outcome: "rate_limited",
+        reportId: existing?.id ?? null,
+        detail: { property, attribution, retryAt: decision.retryAt },
+      });
+      return json(
+        { ok: false, code: "rate_limited", message, retryAt: decision.retryAt, errors: { phone: message } },
+        429,
+        { "Retry-After": String(decision.retryAfterSeconds) },
+      );
     }
 
     const { report, editKey } = await createReport({
@@ -113,7 +132,7 @@ export async function POST(request: Request): Promise<Response> {
   } catch (error) {
     if (error instanceof StoreNotConfiguredError) {
       log({ ...contact, outcome: "store_missing" });
-      console.error(JSON.stringify({ event: "report_store_missing", lead: lead.lead }));
+      console.error(JSON.stringify({ event: "report_store_missing", phone: maskPhone(lead.lead.phone) }));
       return json({ ok: false, code: "not_configured", message: "Reports can't be saved right now. Your analysis is still below." }, 503);
     }
     throw error;

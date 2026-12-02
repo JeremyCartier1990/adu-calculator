@@ -73,6 +73,12 @@ Real short-term comps come from AirROI `GET /calculator/estimate` with header `X
 
 `POST /api/lead` checks the name, phone, email, and address, drops a filled honeypot, and logs a sanitized payload. Nothing is stored. The route is marked `TODO(crm)` for a later handoff to HubSpot, GoHighLevel, or the company pipeline.
 
+## Report phone limit
+
+A phone number can start one homeowner report per rolling 24 hours, counted from that report's `created_at`. Inside the window, verifying the same address again reopens the report. Any other repeat returns HTTP 429 with the time the number can be used again, and does not send the lead webhook. After 24 hours the same number can start a new report, and the webhook runs again.
+
+`ADU_UNLIMITED_PHONES` is an optional comma-separated list of numbers that skip this limit. Each entry may be written in any common format. Those numbers can submit every time, and each submission sends the lead webhook. Set the name in the environment only. Do not commit a value.
+
 ## Deploy on Vercel
 
 Import the repo, set `RENTCAST_API_KEY` in the project environment variables, and deploy. No other secrets are required. Do not prefix the key with `NEXT_PUBLIC_`.

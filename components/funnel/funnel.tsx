@@ -548,7 +548,9 @@ function ContactStep({
         phone,
         address: property.address,
       });
-      if (data.code === "phone_used") setErrors({ phone: data.message ?? "This phone number already has a report." });
+      if (data.code === "phone_used" || data.code === "rate_limited") {
+        setErrors({ phone: data.message ?? "This phone number already has a report. You can try again in 24 hours." });
+      }
       else if (!data.ok) setMessage(data.message ?? "We couldn't send a text to that number.");
       else setCodeSent(true);
     } catch {
@@ -586,6 +588,10 @@ function ContactStep({
       });
       if (data.ok && data.id && data.editKey) {
         onDone({ id: data.id, editKey: data.editKey }, null);
+        return;
+      }
+      if (data.code === "rate_limited" || data.code === "phone_used") {
+        setErrors({ phone: data.message ?? "This phone number already has a report. You can try again in 24 hours." });
         return;
       }
       if (data.code === "not_configured") {

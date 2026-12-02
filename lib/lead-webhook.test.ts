@@ -88,7 +88,38 @@ test("a click id alias becomes redtrack_click_id, and cmpid and sub1-sub8 are to
   assert.equal(explicit.utm.sub3, "three");
 });
 
-test("the webhook posts JSON once on success and retries once on failure", async () => {
+test("an unset lead webhook is skipped and does not include the phone number", { concurrency: false }, async () => {
+  const logs: string[] = [];
+  const realInfo = console.info;
+  const realFetch = globalThis.fetch;
+  const previous = process.env.LEAD_WEBHOOK_URL;
+  process.env.LEAD_WEBHOOK_URL = "  ";
+  console.info = (message?: unknown) => {
+    logs.push(String(message));
+  };
+  let fetched = false;
+  globalThis.fetch = (async () => {
+    fetched = true;
+    return new Response(null, { status: 200 });
+  }) as typeof fetch;
+  try {
+    await sendLeadWebhook(report, null);
+    assert.equal(fetched, false);
+    assert.equal(logs.length, 1);
+    const logged = JSON.parse(logs[0]) as { event?: string; reason?: string; id?: string };
+    assert.equal(logged.event, "webhook_skipped");
+    assert.equal(logged.reason, "LEAD_WEBHOOK_URL unset");
+    assert.equal(logged.id, report.id);
+    assert.equal(logs[0].includes(report.phone), false);
+  } finally {
+    console.info = realInfo;
+    globalThis.fetch = realFetch;
+    if (previous === undefined) delete process.env.LEAD_WEBHOOK_URL;
+    else process.env.LEAD_WEBHOOK_URL = previous;
+  }
+});
+
+test("the webhook posts JSON once on success and retries once on failure", { concurrency: false }, async () => {
   const calls: Array<{ url: string; body: string }> = [];
   const realFetch = globalThis.fetch;
   process.env.LEAD_WEBHOOK_URL = "https://example.test/hook";
